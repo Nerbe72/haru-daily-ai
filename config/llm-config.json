@@ -1,0 +1,14 @@
+{
+  "daily": {
+    "device": "gpu",
+    "kvOnCpu": false,
+    "ctxSize": 32768,
+    "modelPath": ""
+  },
+  "talk": {
+    "device": "gpu",
+    "kvOnCpu": false,
+    "ctxSize": 32768,
+    "modelPath": ""
+  }
+}

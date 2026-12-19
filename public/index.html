@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>ProjectF</title>
+    <meta name="theme-color" content="#315e51" />
+    <link rel="manifest" href="/app.webmanifest" crossorigin="use-credentials" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <div id="prepareOverlay" role="status" aria-live="polite">
+      <div class="prepare-card">
+        <i class="prepare-spinner" aria-hidden="true"></i>
+        <h2>잠시만 기다려 주세요</h2>
+        <p>PC 성능에 따라 시간이 다소 오래 걸릴 수 있습니다.</p>
+        <p id="prepareStage">서버에 연결하고 있어요.</p>
+        <button id="prepareRetry" type="button" hidden>다시 시도</button>
+        <button id="prepareSettings" type="button" disabled>설정</button>
+      </div>
+    </div>
+    <div class="shell" id="shell">
+      <main>
+        <header>
+          <h1><button id="personaHeader" type="button" aria-haspopup="dialog"><span class="avatar" aria-hidden="true">·</span><span id="headerName">연결 중…</span></button></h1>
+          <div class="header-actions">
+            <button
+              id="toggleLife"
+              type="button"
+              aria-expanded="false"
+              aria-controls="lifePanel"
+            >
+              일상
+            </button>
+            <button
+              id="toggleRelation"
+              type="button"
+              aria-expanded="false"
+              aria-controls="lifePanel"
+            >
+              관계
+            </button>
+            <button
+              id="toggleMap"
+              type="button"
+              aria-expanded="false"
+              aria-controls="lifePanel"
+            >
+              지도
+            </button>
+            <button
+              id="toggleNotify"
+              type="button"
+              title="채팅 알림 설정"
+              aria-pressed="false"
+            >
+              🔕
+            </button>
+            <button id="settings" type="button">설정</button>
+          </div>
+        </header>
+        <section id="chat" aria-label="대화 기록"></section>
+        <button id="showPreparation" type="button" hidden>준비 상태 보기</button>
+        <p id="notice" role="alert"></p>
+        <form id="compose">
+          <textarea
+            id="message"
+            rows="1"
+            aria-label="메시지"
+            placeholder="메시지 입력"
+            autocomplete="off"
+            disabled
+            required
+          ></textarea><button type="button" id="cancelChat" class="cancel-chat" hidden>
+            취소
+          </button><button type="submit" id="sendChat" disabled>보내기</button>
+        </form>
+      </main>
+      <aside id="lifePanel" aria-label="일상 및 관계 패널">
+        <div class="panel-header">
+          <div>
+            <h2 id="panelTitle">일상</h2>
+            <small id="lifeDay"></small>
+          </div>
+          <div class="panel-header-actions">
+            <button id="toggleLogsCol" aria-controls="lifeLogsCol" type="button" class="ghost">
+              일상 기록 ◀
+            </button>
+            <button id="closeLife" type="button" class="ghost">접기</button>
+          </div>
+        </div>
+        <div class="panel-tabs" role="tablist" aria-label="패널 탭">
+          <button
+            id="tabLife"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            aria-controls="paneLife"
+          >
+            일상
+          </button>
+          <button
+            id="tabRelation"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="paneRelation"
+          >
+            관계
+          </button>
+          <button
+            id="tabMap"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="paneMap"
+          >
+            지도
+          </button>
+        </div>
+        <div class="panel-body" id="panelBody">
+          <div id="paneLife" class="tab-pane life-two-col" role="tabpanel">
+            <div class="life-col">
+              <details class="life-section" open aria-label="오늘의 계획">
+                <summary class="summary-with-badge">
+                  <span>오늘의 계획</span>
+                  <span id="planUpdatingBadge" class="plan-updating-badge" hidden>계획 수정 중…</span>
+                </summary>
+                <div id="lifePlan" class="life-plan"></div>
+              </details>
+              <details class="life-section" open aria-label="루틴" id="routineSection" hidden>
+                <summary>루틴</summary>
+                <div id="lifeRoutines" class="life-promises"></div>
+              </details>
+              <details class="life-section" open aria-label="예정된 약속">
+                <summary>예정된 약속(반영까지 시간이 걸릴 수 있습니다)</summary>
+                <div id="lifePromises" class="life-promises"></div>
+              </details>
+            </div>
+            <div class="life-col" id="lifeLogsCol">
+              <section class="life-section" aria-label="일상 기록">
+                <h3>일상 기록</h3>
+                <div id="lifeLogs" class="life-logs"></div>
+              </section>
+            </div>
+          </div>
+          <div id="paneRelation" class="tab-pane" role="tabpanel" hidden>
+            <section class="life-section" aria-label="나 (사용자)" id="userMeSection">
+              <h3>나 (사용자)</h3>
+              <div id="lifeUserMe" class="life-people"></div>
+            </section>
+            <details class="life-section" open aria-label="주변 사람들">
+              <summary>주변 사람들</summary>
+              <div id="lifePeople" class="life-people"></div>
+            </details>
+            <details class="life-section" open aria-label="기억 저장소">
+              <summary>기억 저장소 <small id="memoryCount"></small></summary>
+              <div id="lifeMemories" class="life-memories"></div>
+            </details>
+          </div>
+          <div id="paneMap" class="tab-pane" role="tabpanel" hidden>
+            <details class="life-section" open aria-label="구간별 거리 및 이동시간">
+              <summary>구간별 거리 · 이동시간</summary>
+              <div id="lifeMap" class="life-promises"></div>
+            </details>
+            <details class="life-section" open aria-label="주요 장소">
+              <summary>주요 장소</summary>
+              <div id="lifePlaces" class="life-people"></div>
+            </details>
+          </div>
+        </div>
+      </aside>
+    </div>
+    <dialog id="personaInfo" aria-labelledby="infoName"><h2 id="infoName">페르소나 정보</h2><p id="infoDescription"></p>
+            <details class="life-section" open aria-label="체형·보폭" id="bodySection" hidden>
+              <summary>체형 · 보폭</summary>
+              <div id="lifeBody" class="life-people"></div>
+            </details>
+            <details class="life-section" open aria-label="취향·개인 디테일" id="detailSection" hidden>
+              <summary>취향 · 개인 디테일</summary>
+              <div id="lifeDetails" class="life-people"></div>
+            </details>
+            <details class="life-section" open aria-label="성격·말투 변화" id="driftSection" hidden>
+              <summary>성격 · 말투 변화</summary>
+              <div id="lifeDrifts" class="life-people"></div>
+            </details>
+            <details class="life-section" open aria-label="과거·배경 기억" id="backstorySection" hidden>
+              <summary>과거 · 배경 기억</summary>
+              <div id="lifeBackstory" class="life-memories"></div>
+            </details>
+<form method="dialog"><button>닫기</button></form></dialog>
+    <dialog id="editPersonaDialog" aria-labelledby="editTitle"><h2 id="editTitle">새 페르소나 편집</h2><p>서버 PC에 열린 메모장에서 페르소나를 수정하고 저장해 주세요.</p><p id="editError" role="status"></p><button id="reopenDraft">메모장 다시 열기</button> <button id="finishEdit">페르소나 수정 완료</button> <button id="undoEdit">취소</button></dialog>
+    <dialog id="spoilerDialog">
+      <div class="spoiler-box">
+        <h2>몰입도 안내</h2>
+        <p id="spoilerMessage">
+          일상·관계 기록을 직접 확인하면 대화의 몰입도가 떨어질 수 있어요.
+          그래도 열어볼까요?
+        </p>
+        <div class="actions">
+          <button type="button" id="spoilerCancel">취소</button>
+          <button type="button" id="spoilerConfirm">확인하고 열기</button>
+        </div>
+      </div>
+    </dialog>
+    <dialog id="settingsDialog">
+      <div id="config">
+        <h2>설정</h2>
+        <div class="settings-group">
+          <label class="settings-toggle">
+            <input type="checkbox" id="allowPersonalHobbies" />
+            <span>페르소나가 개인적인 취미를 갖습니다</span>
+          </label>
+          <small class="settings-hint">켜면 persona.md 외에 어울리는 일상 취미·관심사 3~4개를 자동으로 가집니다.</small>
+        </div>
+        <div class="settings-group">
+          <div class="settings-group-title">채팅 효과음</div>
+          <label class="settings-toggle">
+            <input type="checkbox" id="soundEnabled" />
+            <span>효과음 사용</span>
+          </label>
+          <div class="sound-row">
+            <label for="soundPreset">스타일</label>
+            <select id="soundPreset">
+              <option value="soft">부드러운 마림바</option>
+              <option value="bubble">물방울 팝</option>
+              <option value="chime">맑은 차임</option>
+              <option value="minimal">미니멀 톡</option>
+            </select>
+          </div>
+          <div class="sound-row">
+            <label for="soundVolume">음량</label>
+            <input type="range" id="soundVolume" min="0" max="100" step="5" value="65" />
+            <span id="soundVolumeLabel" class="sound-volume-label">65%</span>
+          </div>
+          <div class="sound-preview-row">
+            <button type="button" id="previewSoundSend" class="ghost">전송 미리듣기</button>
+            <button type="button" id="previewSoundReceive" class="ghost">수신 미리듣기</button>
+            <button type="button" id="previewSoundRead" class="ghost">읽음 미리듣기</button>
+          </div>
+        </div>
+        <div class="actions">
+          <button type="button" id="reloadDocs" class="ghost">
+            페르소나 새로고침
+          </button>
+          <button type="button" id="cancel">닫기</button>
+        </div>
+        <fieldset id="personaFiles">
+          <legend>페르소나 저장 파일</legend>
+          <button type="button" id="exportPersona">내보내기</button>
+          <button type="button" id="importPersona">불러오기</button>
+          <button type="button" id="resetPersona">페르소나 초기화</button>
+          <input type="file" id="personaFile" accept=".json" hidden />
+        </fieldset>
+        <small id="settingsError" role="alert"></small>
+      </div>
+      <form id="remoteLogout" action="/logout" method="post" hidden><button>외부 계정 로그아웃</button></form>
+    </dialog>
+    <dialog id="confirmationDialog" aria-labelledby="confirmMessage">
+      <p id="confirmMessage"></p>
+      <form method="dialog" class="actions">
+        <button value="cancel" autofocus>취소</button>
+        <button value="confirm">계속</button>
+      </form>
+    </dialog>
+    <script type="module" src="/client.js"></script>
+  </body>
+</html>

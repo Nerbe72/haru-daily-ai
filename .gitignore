@@ -1,0 +1,7 @@
+node_modules/
+dist/
+data/*
+!data/.gitkeep
+*.sqlite3*
+*.tmp
+remote-sessions.json*
