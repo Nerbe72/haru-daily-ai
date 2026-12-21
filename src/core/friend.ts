@@ -1685,9 +1685,45 @@ export class Friend {
         await this.memory.consolidate(personaContent, charName, now);
       } else {
         await this.memory.decayPass(personaContent, charName, now);
-        decayBackstoryMemories(this.db, now);
       }
+      decayBackstoryMemories(this.db, now);
       this.lastDecayCheckMs = now.getTime();
+      this.notify();
+    } catch {
+      // Background memory maintenance errors should not disrupt active chat
+    } finally {
+      this.memoryBusy = false;
+    }
+  }
+
+  private async runDayRolloverMemoryMaintenance(
+    now: Date,
+    today: string,
+  ): Promise<void> {
+    if (this.memoryBusy) return;
+    this.memoryBusy = true;
+    try {
+      const personaContent = getEffectivePersona(this.db, this.personaPath).content;
+      const charName = this.getCharacterName();
+      if (this.memory.hasUnarchivedBeforeDay(today)) {
+        // 자정 무렵 대화가 이어지는 중(최근 2시간 이내 대화)이면 최근 12개는 맥락 보호, 대화가 이미 끝났으면 어제 대화 전부 이관
+        const keepLiveChat = this.isChatIdle(now, 7200) ? 0 : 12;
+        await this.memory.consolidate(personaContent, charName, now, {
+          beforeDay: today,
+          keepLiveChat,
+          keepLiveLife: 0,
+        });
+      } else if (getMemoryCount(this.db) > 0) {
+        await this.memory.decayPass(personaContent, charName, now);
+      }
+      decayBackstoryMemories(this.db, now);
+      this.db
+        .prepare(
+          "INSERT INTO settings(name, value) VALUES('last_memory_rollover_day', ?) ON CONFLICT(name) DO UPDATE SET value=excluded.value",
+        )
+        .run(today);
+      this.lastDecayCheckMs = now.getTime();
+      this.notify();
     } catch {
       // Background memory maintenance errors should not disrupt active chat
     } finally {
@@ -1841,6 +1877,30 @@ export class Friend {
           const entry = await this.life.summarizeChatSessionToLifeLog(new Date());
           if (entry) this.notify();
         }, "chatToLifeLog");
+      }
+    }
+
+    // 2-b-0. 날짜가 바뀔 때(다음날로 넘어갈 때) 어제 이전 기록을 기억 보관소로 이관 + 풍화 정리 (하루 1회, DB 영속화)
+    if (!this.chatBusy) {
+      const lastRolloverDay = String(
+        this.db
+          .prepare("SELECT value FROM settings WHERE name='last_memory_rollover_day'")
+          .get()?.value ?? "",
+      );
+      if (lastRolloverDay !== today) {
+        const hasPrev = this.memory.hasUnarchivedBeforeDay(today);
+        const hasExistingMem = getMemoryCount(this.db) > 0;
+        if (!hasPrev && !hasExistingMem) {
+          this.db
+            .prepare(
+              "INSERT INTO settings(name, value) VALUES('last_memory_rollover_day', ?) ON CONFLICT(name) DO UPDATE SET value=excluded.value",
+            )
+            .run(today);
+        } else {
+          this.enqueueBackground(async () => {
+            await this.runDayRolloverMemoryMaintenance(new Date(), today);
+          }, "memory");
+        }
       }
     }
 

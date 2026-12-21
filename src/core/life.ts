@@ -858,7 +858,7 @@ function scoreCanonicalPersonName(name: string, callName: string, role: string):
   const n = name.trim();
   if (!n) return -100;
   let score = 0;
-  // Penalize possessive/descriptive placeholders like "김서연의 아빠"
+  // Penalize possessive/descriptive placeholders like "캐릭터의 아빠"
   if (n.includes("의 ") || n.includes("(")) score -= 20;
   // Prefer actual personal name distinct from generic call_name/role (e.g. "이수현" over "엄마")
   const normN = normalizePersonKey(n);
@@ -3300,7 +3300,7 @@ function planObjectLocation(rec: Record<string, unknown>): string | undefined {
 }
 
 function validatePlanTravel(_blocks: ScheduleBlock[]) {
-  // Location wording variations (e.g. "학교" vs "안산 소재 고등학교", "집" vs "방")
+  // Location wording variations (e.g. "학교" vs "OO 고등학교", "집" vs "방")
   // and optional outing preparation are handled by prompt guidance rather than
   // brittle string-equality throws that trigger full 90s regeneration loops.
 }
@@ -4389,7 +4389,7 @@ export class LifeSimulator {
         `블록 2: ${JSON.stringify({ start: next.start, end: next.end, title: next.title, detail: next.detail, location: next.location, can_reply: next.can_reply, rigidity: next.rigidity, is_sleep: next.is_sleep, is_fixed: next.is_fixed })}`,
         ``,
         `수정 원칙:`,
-        `- 두 장소가 실제로는 같은 곳의 다른 표현(예: '학교' vs '안산 소재 고등학교')이라면, 생활 지도에 있는 더 디테일한 장소명으로 두 블록의 location을 통일하라.`,
+        `- 두 장소가 실제로는 같은 곳의 다른 표현(예: '학교' vs 'OO 고등학교')이라면, 생활 지도에 있는 더 디테일한 장소명으로 두 블록의 location을 통일하라.`,
         `- 실제로 다른 장소라면, 두 블록 사이에 이동 블록(kind:"travel", location:"출발지→도착지")을 넣고 전체 범위(${windowStart}~${windowEnd}) 안에서 인접 시간이 겹치지 않게(이전 end === 다음 start) 자연스럽게 조정하라.`,
         `- is_fixed 또는 is_sleep 블록의 시각은 가능하면 유지하고, 유연한 쪽의 경계 시각을 조절하라.`,
         `- 반드시 JSON만 출력: {"blocks": [{"kind":"activity|travel|preparation","start":"HH:MM","end":"HH:MM","title":"...","detail":"...","location":"...","can_reply":true,"busy_reason":"","rigidity":"free|personal_flex|social|hard_fixed","is_sleep":false}]}`,

@@ -401,25 +401,47 @@ export class MemoryStore {
   }
 
   /**
+   * Returns true when there are unarchived chats or life logs from before `today` (YYYY-MM-DD).
+   */
+  hasUnarchivedBeforeDay(today: string): boolean {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(today);
+    if (!m) return false;
+    const todayStartSec =
+      new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 0, 0, 0).getTime() / 1000;
+    const chatCnt = Number(
+      (
+        this.db
+          .prepare("SELECT COUNT(*) AS cnt FROM chat WHERE archived = 0 AND t < ?")
+          .get(todayStartSec) as { cnt: number } | undefined
+      )?.cnt ?? 0,
+    );
+    const lifeCnt = Number(
+      (
+        this.db
+          .prepare(
+            "SELECT COUNT(*) AS cnt FROM life_log WHERE archived = 0 AND occurred_at < ?",
+          )
+          .get(today) as { cnt: number } | undefined
+      )?.cnt ?? 0,
+    );
+    return chatCnt > 0 || lifeCnt > 0;
+  }
+
+  /**
    * Consolidates older unarchived chat + life logs into long-term `memories`,
    * marks source rows archived, and runs an independent decay pass across existing memories.
+   * When `options.beforeDay` (YYYY-MM-DD) is provided (day rollover), consolidates items strictly
+   * before that day regardless of idle size thresholds.
    */
   async consolidate(
     personaContent: string,
     characterName: string,
     now = new Date(),
+    options?: { beforeDay?: string; keepLiveChat?: number; keepLiveLife?: number },
   ): Promise<{ created: number; decayed: number }> {
-    const unarchivedChats = this.db
-      .prepare(
-        "SELECT rowid AS id, t, role, body FROM chat WHERE archived = 0 ORDER BY rowid ASC",
-      )
-      .all() as Array<{ id: number; t: number; role: string; body: string }>;
-
-    const unarchivedLife = this.db
-      .prepare(
-        "SELECT id, occurred_at, activity, detail, mood, intensity, keywords, people_json FROM life_log WHERE archived = 0 ORDER BY id ASC",
-      )
-      .all() as Array<{
+    const beforeDay = options?.beforeDay;
+    let chatToArchive: Array<{ id: number; t: number; role: string; body: string }> = [];
+    let lifeToArchive: Array<{
       id: number;
       occurred_at: string;
       activity: string;
@@ -428,16 +450,63 @@ export class MemoryStore {
       intensity: number;
       keywords: string;
       people_json: string;
-    }>;
+    }> = [];
 
-    const chatToArchive =
-      unarchivedChats.length > KEEP_LIVE_CHAT
-        ? unarchivedChats.slice(0, unarchivedChats.length - KEEP_LIVE_CHAT)
-        : [];
-    const lifeToArchive =
-      unarchivedLife.length > KEEP_LIVE_LIFE
-        ? unarchivedLife.slice(0, unarchivedLife.length - KEEP_LIVE_LIFE)
-        : [];
+    if (beforeDay && /^(\d{4})-(\d{2})-(\d{2})$/.test(beforeDay)) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(beforeDay)!;
+      const beforeDayStartSec =
+        new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 0, 0, 0).getTime() / 1000;
+      const keepChat = Math.max(0, options?.keepLiveChat ?? 0);
+      const keepLife = Math.max(0, options?.keepLiveLife ?? 0);
+
+      const allUnarchivedChats = this.db
+        .prepare(
+          "SELECT rowid AS id, t, role, body FROM chat WHERE archived = 0 ORDER BY rowid ASC",
+        )
+        .all() as Array<{ id: number; t: number; role: string; body: string }>;
+      const protectedChatIds = new Set(
+        keepChat > 0 ? allUnarchivedChats.slice(-keepChat).map((c) => c.id) : [],
+      );
+      chatToArchive = allUnarchivedChats.filter(
+        (c) => Number(c.t) < beforeDayStartSec && !protectedChatIds.has(c.id),
+      );
+
+      const prevUnarchivedLife = this.db
+        .prepare(
+          "SELECT id, occurred_at, activity, detail, mood, intensity, keywords, people_json FROM life_log WHERE archived = 0 AND occurred_at < ? ORDER BY id ASC",
+        )
+        .all(beforeDay) as typeof lifeToArchive;
+      lifeToArchive =
+        keepLife > 0 && prevUnarchivedLife.length > keepLife
+          ? prevUnarchivedLife.slice(0, prevUnarchivedLife.length - keepLife)
+          : keepLife > 0
+            ? []
+            : prevUnarchivedLife;
+    } else {
+      const unarchivedChats = this.db
+        .prepare(
+          "SELECT rowid AS id, t, role, body FROM chat WHERE archived = 0 ORDER BY rowid ASC",
+        )
+        .all() as Array<{ id: number; t: number; role: string; body: string }>;
+
+      const unarchivedLife = this.db
+        .prepare(
+          "SELECT id, occurred_at, activity, detail, mood, intensity, keywords, people_json FROM life_log WHERE archived = 0 ORDER BY id ASC",
+        )
+        .all() as typeof lifeToArchive;
+
+      const keepChat = Math.max(0, options?.keepLiveChat ?? KEEP_LIVE_CHAT);
+      const keepLife = Math.max(0, options?.keepLiveLife ?? KEEP_LIVE_LIFE);
+
+      chatToArchive =
+        unarchivedChats.length > keepChat
+          ? unarchivedChats.slice(0, unarchivedChats.length - keepChat)
+          : [];
+      lifeToArchive =
+        unarchivedLife.length > keepLife
+          ? unarchivedLife.slice(0, unarchivedLife.length - keepLife)
+          : [];
+    }
 
     if (chatToArchive.length === 0 && lifeToArchive.length === 0) {
       const decayed = await this.decayPass(personaContent, characterName, now);
@@ -543,16 +612,12 @@ export class MemoryStore {
       }
 
       if (chatToArchive.length > 0) {
-        const maxChatId = chatToArchive[chatToArchive.length - 1].id;
-        this.db
-          .prepare("UPDATE chat SET archived = 1 WHERE rowid <= ?")
-          .run(maxChatId);
+        const markChat = this.db.prepare("UPDATE chat SET archived = 1 WHERE rowid = ?");
+        for (const c of chatToArchive) markChat.run(c.id);
       }
       if (lifeToArchive.length > 0) {
-        const maxLifeId = lifeToArchive[lifeToArchive.length - 1].id;
-        this.db
-          .prepare("UPDATE life_log SET archived = 1 WHERE id <= ?")
-          .run(maxLifeId);
+        const markLife = this.db.prepare("UPDATE life_log SET archived = 1 WHERE id = ?");
+        for (const l of lifeToArchive) markLife.run(l.id);
       }
       this.db.exec("COMMIT");
     } catch (err) {
